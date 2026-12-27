@@ -3,6 +3,35 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class GistSyncConfig {
+  const GistSyncConfig({
+    this.token = '',
+    this.gistId = '',
+    this.lastSyncedAt,
+  });
+
+  final String token;
+  final String gistId;
+  final DateTime? lastSyncedAt;
+
+  bool get isConfigured => token.trim().isNotEmpty;
+  bool get hasGistId => gistId.trim().isNotEmpty;
+
+  GistSyncConfig copyWith({
+    String? token,
+    String? gistId,
+    DateTime? lastSyncedAt,
+    bool clearLastSyncedAt = false,
+  }) {
+    return GistSyncConfig(
+      token: token ?? this.token,
+      gistId: gistId ?? this.gistId,
+      lastSyncedAt:
+          clearLastSyncedAt ? null : (lastSyncedAt ?? this.lastSyncedAt),
+    );
+  }
+}
+
 class LocalStorageService {
   LocalStorageService({SharedPreferences? preferences})
       : _preferences = preferences;
@@ -11,6 +40,10 @@ class LocalStorageService {
   static const String _tasksKey = 'daylist_tasks_v1';
   static const String _themeModeKey = 'daylist_theme_mode_v1';
   static const String _seededKey = 'daylist_seeded_v1';
+  static const String _localUpdatedAtKey = 'daylist_local_updated_at_v1';
+  static const String _gistTokenKey = 'daylist_gist_token_v1';
+  static const String _gistIdKey = 'daylist_gist_id_v1';
+  static const String _lastSyncedAtKey = 'daylist_last_synced_at_v1';
 
   SharedPreferences? _preferences;
 
@@ -54,6 +87,45 @@ class LocalStorageService {
   Future<void> saveRawTasks(List<Map<String, dynamic>> tasks) async {
     final prefs = await _prefs();
     await prefs.setString(_tasksKey, jsonEncode(tasks));
+  }
+
+  Future<DateTime?> loadLocalUpdatedAt() async {
+    final prefs = await _prefs();
+    final raw = prefs.getString(_localUpdatedAtKey);
+    return raw != null ? DateTime.tryParse(raw) : null;
+  }
+
+  Future<void> saveLocalUpdatedAt(DateTime timestamp) async {
+    final prefs = await _prefs();
+    await prefs.setString(
+      _localUpdatedAtKey,
+      timestamp.toUtc().toIso8601String(),
+    );
+  }
+
+  Future<GistSyncConfig> loadGistSyncConfig() async {
+    final prefs = await _prefs();
+    final rawLastSync = prefs.getString(_lastSyncedAtKey);
+    return GistSyncConfig(
+      token: prefs.getString(_gistTokenKey) ?? '',
+      gistId: prefs.getString(_gistIdKey) ?? '',
+      lastSyncedAt:
+          rawLastSync != null ? DateTime.tryParse(rawLastSync) : null,
+    );
+  }
+
+  Future<void> saveGistSyncConfig(GistSyncConfig config) async {
+    final prefs = await _prefs();
+    await prefs.setString(_gistTokenKey, config.token.trim());
+    await prefs.setString(_gistIdKey, config.gistId.trim());
+    if (config.lastSyncedAt != null) {
+      await prefs.setString(
+        _lastSyncedAtKey,
+        config.lastSyncedAt!.toUtc().toIso8601String(),
+      );
+    } else {
+      await prefs.remove(_lastSyncedAtKey);
+    }
   }
 
   Future<ThemeMode> loadThemeMode() async {

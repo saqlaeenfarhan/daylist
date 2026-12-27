@@ -5,6 +5,7 @@ import '../../../../domain/models/reminder_offset.dart';
 import '../../../../domain/models/task_list.dart';
 import '../../../../domain/models/task_priority.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/widgets/list_icon_registry.dart';
 import '../../home/view_models/todo_view_model.dart';
@@ -35,6 +36,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   ReminderOffset _reminderOffset = ReminderOffset.none;
   TaskPriority _priority = TaskPriority.none;
   RecurrenceRule _recurrence = RecurrenceRule.none;
+  List<int> _customWeekdays = const [];
   late String _listId;
 
   @override
@@ -57,6 +59,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     final title = _titleController.text.trim();
     if (title.isEmpty) return;
 
+    AppHaptics.subtleConfirm();
     await widget.viewModel.addTask(
       title: title,
       listId: _listId,
@@ -65,6 +68,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       dueMinute: _dueMinute,
       priority: _priority,
       recurrence: _recurrence,
+      recurrenceWeekdays: _customWeekdays,
       reminderOffset: _reminderOffset,
     );
 
@@ -82,6 +86,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       lastDate: DateTime(today.year + 10),
     );
     if (picked != null) {
+      AppHaptics.selection();
       setState(() {
         _dueDate = DateTime(picked.year, picked.month, picked.day);
       });
@@ -99,6 +104,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
     );
     if (picked == null) return;
 
+    AppHaptics.selection();
     setState(() {
       _dueDate ??= widget.viewModel.today;
       _dueHour = picked.hour;
@@ -110,6 +116,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   }
 
   void _cyclePriority() {
+    AppHaptics.selection();
     const order = [
       TaskPriority.none,
       TaskPriority.low,
@@ -121,11 +128,14 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   }
 
   void _cycleRecurrence() {
+    AppHaptics.selection();
     const order = [
       RecurrenceRule.none,
       RecurrenceRule.daily,
+      RecurrenceRule.weekdays,
       RecurrenceRule.weekly,
       RecurrenceRule.monthly,
+      RecurrenceRule.customDays,
     ];
     final nextIndex = (order.indexOf(_recurrence) + 1) % order.length;
     setState(() {
@@ -133,10 +143,27 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
       if (_recurrence.isRepeating && _dueDate == null) {
         _dueDate = widget.viewModel.today;
       }
+      if (_recurrence == RecurrenceRule.customDays && _customWeekdays.isEmpty) {
+        _customWeekdays = [(_dueDate ?? widget.viewModel.today).weekday];
+      }
+    });
+  }
+
+  void _toggleCustomWeekday(int weekday) {
+    AppHaptics.selection();
+    setState(() {
+      final updated = Set<int>.of(_customWeekdays);
+      if (updated.contains(weekday)) {
+        if (updated.length > 1) updated.remove(weekday);
+      } else {
+        updated.add(weekday);
+      }
+      _customWeekdays = RecurrenceRule.normalizeWeekdays(updated);
     });
   }
 
   void _cycleReminder() {
+    AppHaptics.selection();
     if (_dueHour == null || _dueMinute == null) {
       _pickTimeAndReminder();
       return;
@@ -153,6 +180,7 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
   }
 
   Future<void> _pickList() async {
+    AppHaptics.selection();
     final lists = widget.viewModel.lists;
     final selected = await showModalBottomSheet<String>(
       context: context,
@@ -275,32 +303,38 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                       label: 'Today',
                       icon: Icons.wb_sunny_outlined,
                       selected: isToday,
-                      onTap: () => setState(() {
-                        if (isToday) {
-                          _dueDate = null;
-                          _dueHour = null;
-                          _dueMinute = null;
-                          _reminderOffset = ReminderOffset.none;
-                        } else {
-                          _dueDate = today;
-                        }
-                      }),
+                      onTap: () {
+                        AppHaptics.selection();
+                        setState(() {
+                          if (isToday) {
+                            _dueDate = null;
+                            _dueHour = null;
+                            _dueMinute = null;
+                            _reminderOffset = ReminderOffset.none;
+                          } else {
+                            _dueDate = today;
+                          }
+                        });
+                      },
                     ),
                     const SizedBox(width: 8),
                     _QuickChip(
                       label: 'Tomorrow',
                       icon: Icons.light_mode_outlined,
                       selected: isTomorrow,
-                      onTap: () => setState(() {
-                        if (isTomorrow) {
-                          _dueDate = null;
-                          _dueHour = null;
-                          _dueMinute = null;
-                          _reminderOffset = ReminderOffset.none;
-                        } else {
-                          _dueDate = tomorrow;
-                        }
-                      }),
+                      onTap: () {
+                        AppHaptics.selection();
+                        setState(() {
+                          if (isTomorrow) {
+                            _dueDate = null;
+                            _dueHour = null;
+                            _dueMinute = null;
+                            _reminderOffset = ReminderOffset.none;
+                          } else {
+                            _dueDate = tomorrow;
+                          }
+                        });
+                      },
                     ),
                     const SizedBox(width: 8),
                     _QuickChip(
@@ -343,6 +377,20 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                   ],
                 ),
               ),
+              if (_recurrence == RecurrenceRule.customDays) ...[
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    for (final day in RecurrenceRule.singleLetterWeekdays.entries)
+                      _WeekdayDotButton(
+                        letter: day.value,
+                        selected: _customWeekdays.contains(day.key),
+                        onTap: () => _toggleCustomWeekday(day.key),
+                      ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 8),
               Row(
                 children: [
@@ -377,7 +425,10 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                           const SizedBox(width: 8),
                           _QuickChip(
                             label: _recurrence.isRepeating
-                                ? _recurrence.label
+                                ? RecurrenceRule.formatSummary(
+                                    _recurrence,
+                                    _customWeekdays,
+                                  )
                                 : 'Repeat',
                             icon: Icons.repeat_rounded,
                             selected: _recurrence.isRepeating,
@@ -408,6 +459,52 @@ class _QuickAddSheetState extends State<QuickAddSheet> {
                 ],
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WeekdayDotButton extends StatelessWidget {
+  const _WeekdayDotButton({
+    required this.letter,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String letter;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final primary = Theme.of(context).colorScheme.primary;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        width: 36,
+        height: 32,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected
+              ? primary
+              : Theme.of(context).scaffoldBackgroundColor,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? primary : AppColors.borderColor(brightness),
+          ),
+        ),
+        child: Text(
+          letter,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: selected
+                ? Theme.of(context).colorScheme.onPrimary
+                : AppColors.secondaryText(brightness),
           ),
         ),
       ),

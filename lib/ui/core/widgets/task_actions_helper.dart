@@ -6,6 +6,7 @@ import '../../features/home/view_models/todo_view_model.dart';
 import '../../features/task_editor/views/quick_add_sheet.dart';
 import '../../features/task_editor/views/reschedule_sheet.dart';
 import '../../features/task_editor/views/task_detail_sheet.dart';
+import '../utils/app_haptics.dart';
 import '../utils/date_formatters.dart';
 
 class TaskActionsHelper {
@@ -17,6 +18,7 @@ class TaskActionsHelper {
     DateTime? initialDate,
     String initialListId = TaskList.inboxId,
   }) {
+    AppHaptics.selection();
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -54,6 +56,7 @@ class TaskActionsHelper {
         task: task,
         today: viewModel.today,
         onSelectDate: (date) async {
+          AppHaptics.subtleConfirm();
           await viewModel.rescheduleTask(task.id, date);
           if (!context.mounted) return;
           final label = date == null
@@ -86,7 +89,10 @@ class TaskActionsHelper {
           content: Text(message),
           action: SnackBarAction(
             label: 'Undo',
-            onPressed: () => viewModel.undoCompletion(token),
+            onPressed: () {
+              AppHaptics.selection();
+              viewModel.undoCompletion(token);
+            },
           ),
         ),
       );
@@ -107,7 +113,10 @@ class TaskActionsHelper {
           content: Text('Deleted "${removed.title}"'),
           action: SnackBarAction(
             label: 'Undo',
-            onPressed: () => viewModel.restoreDeletedTask(removed),
+            onPressed: () {
+              AppHaptics.selection();
+              viewModel.restoreDeletedTask(removed);
+            },
           ),
         ),
       );

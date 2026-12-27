@@ -42,6 +42,8 @@ class InboxView extends StatelessWidget {
                 viewModel,
                 task,
               ),
+              onToggleSubtask: (subId) =>
+                  viewModel.toggleSubtask(task.id, subId),
               onTap: () => TaskActionsHelper.openTaskDetail(
                 context,
                 viewModel,

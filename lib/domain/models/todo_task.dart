@@ -16,6 +16,7 @@ class TodoTask {
     this.dueMinute,
     this.priority = TaskPriority.none,
     this.recurrence = RecurrenceRule.none,
+    this.recurrenceWeekdays = const [],
     this.reminderOffset = ReminderOffset.none,
     this.subtasks = const [],
     this.isCompleted = false,
@@ -38,6 +39,11 @@ class TodoTask {
 
   final TaskPriority priority;
   final RecurrenceRule recurrence;
+
+  /// ISO weekday numbers (1 = Monday .. 7 = Sunday) used when
+  /// [recurrence] is [RecurrenceRule.customDays].
+  final List<int> recurrenceWeekdays;
+
   final ReminderOffset reminderOffset;
   final List<Subtask> subtasks;
   final bool isCompleted;
@@ -47,6 +53,9 @@ class TodoTask {
   bool get hasDueDate => dueDate != null;
 
   bool get hasDueTime => dueDate != null && dueHour != null && dueMinute != null;
+
+  String get recurrenceSummary =>
+      RecurrenceRule.formatSummary(recurrence, recurrenceWeekdays);
 
   DateTime? get dueDateTime {
     final date = dueDate;
@@ -99,6 +108,7 @@ class TodoTask {
     bool clearDueTime = false,
     TaskPriority? priority,
     RecurrenceRule? recurrence,
+    List<int>? recurrenceWeekdays,
     ReminderOffset? reminderOffset,
     List<Subtask>? subtasks,
     bool? isCompleted,
@@ -113,6 +123,12 @@ class TodoTask {
     final nextReminder = (nextHour == null || nextMinute == null)
         ? ReminderOffset.none
         : (reminderOffset ?? this.reminderOffset);
+    final nextRecurrence = recurrence ?? this.recurrence;
+    final nextWeekdays = nextRecurrence == RecurrenceRule.customDays
+        ? RecurrenceRule.normalizeWeekdays(
+            recurrenceWeekdays ?? this.recurrenceWeekdays,
+          )
+        : const <int>[];
 
     return TodoTask(
       id: id ?? this.id,
@@ -124,7 +140,8 @@ class TodoTask {
       dueHour: nextHour,
       dueMinute: nextMinute,
       priority: priority ?? this.priority,
-      recurrence: recurrence ?? this.recurrence,
+      recurrence: nextRecurrence,
+      recurrenceWeekdays: nextWeekdays,
       reminderOffset: nextReminder,
       subtasks: subtasks ?? this.subtasks,
       isCompleted: isCompleted ?? this.isCompleted,
@@ -144,6 +161,8 @@ class TodoTask {
       'dueMinute': dueMinute,
       'priority': priority.name,
       'recurrence': recurrence.name,
+      if (recurrenceWeekdays.isNotEmpty)
+        'recurrenceWeekdays': recurrenceWeekdays,
       'reminderOffset': reminderOffset.name,
       'subtasks': subtasks.map((s) => s.toJson()).toList(),
       'isCompleted': isCompleted,
@@ -158,6 +177,8 @@ class TodoTask {
     final rawCompleted = json['completedAt'] as String?;
     final rawCreated = json['createdAt'] as String?;
     final rawSubtasks = json['subtasks'] as List<dynamic>? ?? const [];
+    final rawWeekdays =
+        json['recurrenceWeekdays'] as List<dynamic>? ?? const [];
 
     return TodoTask(
       id: json['id'] as String? ?? '',
@@ -170,6 +191,9 @@ class TodoTask {
       dueMinute: json['dueMinute'] as int?,
       priority: TaskPriority.fromName(json['priority'] as String?),
       recurrence: RecurrenceRule.fromName(json['recurrence'] as String?),
+      recurrenceWeekdays: RecurrenceRule.normalizeWeekdays(
+        rawWeekdays.whereType<int>(),
+      ),
       reminderOffset:
           ReminderOffset.fromName(json['reminderOffset'] as String?),
       subtasks: rawSubtasks
@@ -195,6 +219,7 @@ class TodoTask {
         other.dueMinute == dueMinute &&
         other.priority == priority &&
         other.recurrence == recurrence &&
+        listEquals(other.recurrenceWeekdays, recurrenceWeekdays) &&
         other.reminderOffset == reminderOffset &&
         listEquals(other.subtasks, subtasks) &&
         other.isCompleted == isCompleted &&
@@ -212,6 +237,7 @@ class TodoTask {
         dueMinute,
         priority,
         recurrence,
+        Object.hashAll(recurrenceWeekdays),
         reminderOffset,
         Object.hashAll(subtasks),
         isCompleted,

@@ -24,7 +24,7 @@ void main() {
     return vm;
   }
 
-  testWidgets('launches on Today with Overdue section and Quick-Add works',
+  testWidgets('launches on Today, expands inline subtasks, and Quick-Add works',
       (WidgetTester tester) async {
     final vm = await buildViewModel();
 
@@ -35,6 +35,16 @@ void main() {
     expect(find.text('OVERDUE'), findsOneWidget);
     expect(find.text('Reschedule all to Today'), findsOneWidget);
     expect(find.text('Plan weekly sprint priorities'), findsOneWidget);
+
+    // Inline expand subtasks right on Today card and toggle one
+    expect(find.text('1/3'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('expand_subtasks_seed_today_subtasks')));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm design handoff items'), findsOneWidget);
+
+    await tester.tap(find.text('Confirm design handoff items'));
+    await tester.pumpAndSettle();
+    expect(find.text('2/3'), findsOneWidget);
 
     // One-tap reschedule all overdue to Today
     await tester.tap(find.text('Reschedule all to Today'));
@@ -55,7 +65,7 @@ void main() {
     expect(find.text('Buy fresh espresso beans'), findsOneWidget);
   });
 
-  testWidgets('navigates across bottom tabs and searches subtasks',
+  testWidgets('navigates across bottom tabs, Settings, and searches subtasks',
       (WidgetTester tester) async {
     final vm = await buildViewModel();
 
@@ -81,6 +91,14 @@ void main() {
     expect(find.text('Personal'), findsOneWidget);
     expect(find.text('Work'), findsOneWidget);
     expect(find.text('Completed'), findsOneWidget);
+
+    // Open Settings and verify Cloud Sync + File Backup entries render
+    await tester.tap(find.byKey(const Key('top_settings_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Private GitHub Gist Sync'), findsOneWidget);
+    expect(find.text('Export Backup File (.json)'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     // Open Search and find a task via its subtask text
     await tester.tap(find.byKey(const Key('top_search_button')));

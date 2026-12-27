@@ -14,11 +14,15 @@ class TodoSnapshot {
     required this.lists,
     required this.tasks,
     required this.themeMode,
+    required this.localUpdatedAt,
+    required this.syncConfig,
   });
 
   final List<TaskList> lists;
   final List<TodoTask> tasks;
   final ThemeMode themeMode;
+  final DateTime localUpdatedAt;
+  final GistSyncConfig syncConfig;
 }
 
 class TodoRepository {
@@ -27,25 +31,31 @@ class TodoRepository {
   final LocalStorageService _storage;
 
   Future<TodoSnapshot> loadInitialData({DateTime? now}) async {
+    final reference = now ?? DateTime.now();
     final themeMode = await _storage.loadThemeMode();
+    final syncConfig = await _storage.loadGistSyncConfig();
     final isSeeded = await _storage.isSeeded();
 
     if (!isSeeded) {
-      final reference = now ?? DateTime.now();
       final starterLists = _createStarterLists();
       final starterTasks = _createStarterTasks(reference);
       await saveLists(starterLists);
       await saveTasks(starterTasks);
+      await _storage.saveLocalUpdatedAt(reference);
       await _storage.markSeeded();
       return TodoSnapshot(
         lists: starterLists,
         tasks: starterTasks,
         themeMode: themeMode,
+        localUpdatedAt: reference,
+        syncConfig: syncConfig,
       );
     }
 
     final rawLists = await _storage.loadRawLists();
     final rawTasks = await _storage.loadRawTasks();
+    final localUpdatedAt =
+        (await _storage.loadLocalUpdatedAt()) ?? DateTime.fromMillisecondsSinceEpoch(0);
 
     final lists = rawLists
         .map(TaskList.fromJson)
@@ -61,6 +71,8 @@ class TodoRepository {
       lists: lists,
       tasks: tasks,
       themeMode: themeMode,
+      localUpdatedAt: localUpdatedAt,
+      syncConfig: syncConfig,
     );
   }
 
@@ -72,6 +84,14 @@ class TodoRepository {
     await _storage.saveRawTasks(tasks.map((t) => t.toJson()).toList());
   }
 
+  Future<void> saveLocalUpdatedAt(DateTime timestamp) async {
+    await _storage.saveLocalUpdatedAt(timestamp);
+  }
+
+  Future<void> saveGistSyncConfig(GistSyncConfig config) async {
+    await _storage.saveGistSyncConfig(config);
+  }
+
   Future<void> saveThemeMode(ThemeMode mode) async {
     await _storage.saveThemeMode(mode);
   }
@@ -79,10 +99,13 @@ class TodoRepository {
   String exportBackupJson({
     required List<TaskList> lists,
     required List<TodoTask> tasks,
+    DateTime? updatedAt,
   }) {
+    final now = DateTime.now();
     final backup = AppBackup(
       version: AppBackup.currentVersion,
-      exportedAt: DateTime.now(),
+      exportedAt: now,
+      updatedAt: updatedAt ?? now,
       lists: lists,
       tasks: tasks,
     );

@@ -124,8 +124,8 @@ class _SearchViewState extends State<SearchView> {
                               ),
                             ),
                             TextButton(
-                              onPressed: () =>
-                                  widget.viewModel.restoreCompletedTask(task.id),
+                              onPressed: () => widget.viewModel
+                                  .restoreCompletedTask(task.id),
                               child: const Text('Restore'),
                             ),
                           ],
@@ -145,6 +145,8 @@ class _SearchViewState extends State<SearchView> {
                       widget.viewModel,
                       task,
                     ),
+                    onToggleSubtask: (subId) =>
+                        widget.viewModel.toggleSubtask(task.id, subId),
                     onTap: () => TaskActionsHelper.openTaskDetail(
                       context,
                       widget.viewModel,

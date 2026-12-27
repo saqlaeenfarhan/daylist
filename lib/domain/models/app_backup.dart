@@ -9,12 +9,14 @@ class AppBackup {
     required this.exportedAt,
     required this.lists,
     required this.tasks,
-  });
+    DateTime? updatedAt,
+  }) : updatedAt = updatedAt ?? exportedAt;
 
-  static const int currentVersion = 1;
+  static const int currentVersion = 2;
 
   final int version;
   final DateTime exportedAt;
+  final DateTime updatedAt;
   final List<TaskList> lists;
   final List<TodoTask> tasks;
 
@@ -24,6 +26,7 @@ class AppBackup {
       'app': 'Daylist',
       'version': version,
       'exportedAt': exportedAt.toIso8601String(),
+      'updatedAt': updatedAt.toUtc().toIso8601String(),
       'lists': lists.map((list) => list.toJson()).toList(),
       'tasks': tasks.map((task) => task.toJson()).toList(),
     });
@@ -63,10 +66,16 @@ class AppBackup {
             : task.copyWith(listId: TaskList.inboxId))
         .toList();
 
+    final exportedAt =
+        DateTime.tryParse(decoded['exportedAt'] as String? ?? '') ??
+            DateTime.now();
+    final updatedAt =
+        DateTime.tryParse(decoded['updatedAt'] as String? ?? '') ?? exportedAt;
+
     return AppBackup(
       version: decoded['version'] as int? ?? currentVersion,
-      exportedAt: DateTime.tryParse(decoded['exportedAt'] as String? ?? '') ??
-          DateTime.now(),
+      exportedAt: exportedAt,
+      updatedAt: updatedAt,
       lists: lists,
       tasks: tasks,
     );

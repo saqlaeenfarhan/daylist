@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../domain/models/task_list.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/widgets/task_actions_helper.dart';
 import '../../inbox/views/inbox_view.dart';
 import '../../lists/views/lists_view.dart';
@@ -41,6 +42,29 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  Future<void> _triggerQuickSync() async {
+    try {
+      final outcome = await widget.viewModel.syncWithGist();
+      if (!mounted) return;
+      AppHaptics.subtleConfirm();
+      final msg = switch (outcome) {
+        SyncOutcome.pulled => 'Pulled latest tasks from GitHub Gist',
+        SyncOutcome.pushed => 'Pushed tasks to GitHub Gist',
+        SyncOutcome.created => 'Created private GitHub Gist backup',
+        SyncOutcome.upToDate => 'Already synced',
+        SyncOutcome.notConfigured => 'Set up GitHub Gist sync in Settings',
+      };
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(msg)));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
@@ -50,11 +74,34 @@ class _HomeShellState extends State<HomeShell> {
       builder: (context, _) {
         final todayCount = widget.viewModel.todayBadgeCount;
         final inboxCount = widget.viewModel.inboxTasks.length;
+        final syncConfigured = widget.viewModel.syncConfig.isConfigured;
 
         return Scaffold(
           appBar: AppBar(
             title: Text(_titles[_selectedIndex]),
             actions: [
+              if (syncConfigured)
+                IconButton(
+                  tooltip: widget.viewModel.isSyncing
+                      ? 'Syncing…'
+                      : 'Sync with GitHub Gist',
+                  onPressed:
+                      widget.viewModel.isSyncing ? null : _triggerQuickSync,
+                  icon: widget.viewModel.isSyncing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          widget.viewModel.lastSyncError != null
+                              ? Icons.cloud_off_rounded
+                              : Icons.cloud_done_outlined,
+                          color: widget.viewModel.lastSyncError != null
+                              ? AppColors.overdueColor(brightness)
+                              : null,
+                        ),
+                ),
               IconButton(
                 key: const Key('top_search_button'),
                 tooltip: 'Search tasks',
@@ -108,6 +155,7 @@ class _HomeShellState extends State<HomeShell> {
             child: NavigationBar(
               selectedIndex: _selectedIndex,
               onDestinationSelected: (index) {
+                AppHaptics.selection();
                 setState(() => _selectedIndex = index);
               },
               destinations: [

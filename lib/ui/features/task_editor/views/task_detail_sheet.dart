@@ -7,6 +7,7 @@ import '../../../../domain/models/task_list.dart';
 import '../../../../domain/models/task_priority.dart';
 import '../../../../domain/models/todo_task.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_haptics.dart';
 import '../../../core/utils/date_formatters.dart';
 import '../../../core/widgets/list_icon_registry.dart';
 import '../../home/view_models/todo_view_model.dart';
@@ -35,6 +36,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
   int? _dueMinute;
   late TaskPriority _priority;
   late RecurrenceRule _recurrence;
+  late List<int> _recurrenceWeekdays;
   late ReminderOffset _reminderOffset;
   late List<Subtask> _subtasks;
 
@@ -49,6 +51,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
     _dueMinute = task.dueMinute;
     _priority = task.priority;
     _recurrence = task.recurrence;
+    _recurrenceWeekdays = List.of(task.recurrenceWeekdays);
     _reminderOffset = task.reminderOffset;
     _subtasks = List.of(task.subtasks);
   }
@@ -64,6 +67,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
     final trimmed = _titleController.text.trim();
     if (trimmed.isEmpty) return;
 
+    AppHaptics.subtleConfirm();
     final updated = widget.task.copyWith(
       title: trimmed,
       listId: _listId,
@@ -74,6 +78,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
       clearDueTime: _dueHour == null || _dueMinute == null,
       priority: _priority,
       recurrence: _recurrence,
+      recurrenceWeekdays: _recurrenceWeekdays,
       reminderOffset: _reminderOffset,
       subtasks: _subtasks,
     );
@@ -87,6 +92,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
   void _addSubtask() {
     final title = _subtaskController.text.trim();
     if (title.isEmpty) return;
+    AppHaptics.selection();
     setState(() {
       _subtasks = [
         ..._subtasks,
@@ -99,6 +105,19 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
     });
   }
 
+  void _toggleCustomWeekday(int weekday) {
+    AppHaptics.selection();
+    setState(() {
+      final updated = Set<int>.of(_recurrenceWeekdays);
+      if (updated.contains(weekday)) {
+        if (updated.length > 1) updated.remove(weekday);
+      } else {
+        updated.add(weekday);
+      }
+      _recurrenceWeekdays = RecurrenceRule.normalizeWeekdays(updated);
+    });
+  }
+
   Future<void> _pickDate() async {
     final today = widget.viewModel.today;
     final picked = await showDatePicker(
@@ -108,6 +127,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
       lastDate: DateTime(today.year + 10),
     );
     if (picked != null) {
+      AppHaptics.selection();
       setState(() {
         _dueDate = DateTime(picked.year, picked.month, picked.day);
       });
@@ -120,6 +140,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
         : const TimeOfDay(hour: 9, minute: 0);
     final picked = await showTimePicker(context: context, initialTime: initial);
     if (picked != null) {
+      AppHaptics.selection();
       setState(() {
         _dueDate ??= widget.viewModel.today;
         _dueHour = picked.hour;
@@ -142,7 +163,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
       padding: EdgeInsets.only(bottom: bottomInset),
       child: DraggableScrollableSheet(
         expand: false,
-        initialChildSize: 0.82,
+        initialChildSize: 0.84,
         minChildSize: 0.5,
         maxChildSize: 0.94,
         builder: (context, scrollController) {
@@ -176,6 +197,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                           IconButton(
                             tooltip: 'Delete task',
                             onPressed: () async {
+                              AppHaptics.swipeTriggered();
                               await widget.viewModel.deleteTask(widget.task.id);
                               if (context.mounted) {
                                 Navigator.of(context).pop();
@@ -253,6 +275,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                                       _dueMinute = null;
                                       _reminderOffset = ReminderOffset.none;
                                       _recurrence = RecurrenceRule.none;
+                                      _recurrenceWeekdays = const [];
                                     }),
                                   )
                                 : null,
@@ -282,7 +305,8 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                           if (_dueHour != null && _dueMinute != null) ...[
                             const Divider(indent: 44),
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                              padding:
+                                  const EdgeInsets.fromLTRB(14, 10, 14, 12),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -316,9 +340,12 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                                         ChoiceChip(
                                           label: Text(offset.label),
                                           selected: _reminderOffset == offset,
-                                          onSelected: (_) => setState(
-                                            () => _reminderOffset = offset,
-                                          ),
+                                          onSelected: (_) {
+                                            AppHaptics.selection();
+                                            setState(
+                                              () => _reminderOffset = offset,
+                                            );
+                                          },
                                           visualDensity: VisualDensity.compact,
                                         ),
                                     ],
@@ -364,17 +391,46 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                                             ? 'Never'
                                             : rule.label),
                                         selected: _recurrence == rule,
-                                        onSelected: (_) => setState(() {
-                                          _recurrence = rule;
-                                          if (rule.isRepeating &&
-                                              _dueDate == null) {
-                                            _dueDate = today;
-                                          }
-                                        }),
+                                        onSelected: (_) {
+                                          AppHaptics.selection();
+                                          setState(() {
+                                            _recurrence = rule;
+                                            if (rule.isRepeating &&
+                                                _dueDate == null) {
+                                              _dueDate = today;
+                                            }
+                                            if (rule ==
+                                                    RecurrenceRule.customDays &&
+                                                _recurrenceWeekdays.isEmpty) {
+                                              _recurrenceWeekdays = [
+                                                (_dueDate ?? today).weekday,
+                                              ];
+                                            }
+                                          });
+                                        },
                                         visualDensity: VisualDensity.compact,
                                       ),
                                   ],
                                 ),
+                                if (_recurrence ==
+                                    RecurrenceRule.customDays) ...[
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      for (final entry in RecurrenceRule
+                                          .shortWeekdayNames.entries)
+                                        _DetailWeekdayPill(
+                                          label: entry.value,
+                                          selected: _recurrenceWeekdays
+                                              .contains(entry.key),
+                                          onTap: () =>
+                                              _toggleCustomWeekday(entry.key),
+                                        ),
+                                    ],
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -434,9 +490,10 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                                                 ),
                                               ),
                                         selected: _priority == priority,
-                                        onSelected: (_) => setState(
-                                          () => _priority = priority,
-                                        ),
+                                        onSelected: (_) {
+                                          AppHaptics.selection();
+                                          setState(() => _priority = priority);
+                                        },
                                         visualDensity: VisualDensity.compact,
                                       ),
                                   ],
@@ -482,9 +539,12 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                                         size: 15,
                                       ),
                                       selected: _listId == TaskList.inboxId,
-                                      onSelected: (_) => setState(
-                                        () => _listId = TaskList.inboxId,
-                                      ),
+                                      onSelected: (_) {
+                                        AppHaptics.selection();
+                                        setState(
+                                          () => _listId = TaskList.inboxId,
+                                        );
+                                      },
                                       visualDensity: VisualDensity.compact,
                                     ),
                                     for (final list in lists)
@@ -497,8 +557,10 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                                           color: Color(list.colorValue),
                                         ),
                                         selected: _listId == list.id,
-                                        onSelected: (_) =>
-                                            setState(() => _listId = list.id),
+                                        onSelected: (_) {
+                                          AppHaptics.selection();
+                                          setState(() => _listId = list.id);
+                                        },
                                         visualDensity: VisualDensity.compact,
                                       ),
                                   ],
@@ -550,6 +612,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                             _SubtaskRow(
                               subtask: _subtasks[i],
                               onToggle: () {
+                                AppHaptics.subtaskToggled();
                                 setState(() {
                                   final current = _subtasks[i];
                                   _subtasks[i] = current.copyWith(
@@ -558,6 +621,7 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
                                 });
                               },
                               onDelete: () {
+                                AppHaptics.selection();
                                 setState(() {
                                   _subtasks.removeAt(i);
                                 });
@@ -604,6 +668,48 @@ class _TaskDetailSheetState extends State<TaskDetailSheet> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _DetailWeekdayPill extends StatelessWidget {
+  const _DetailWeekdayPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final primary = Theme.of(context).colorScheme.primary;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? primary : Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? primary : AppColors.borderColor(brightness),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: selected
+                ? Theme.of(context).colorScheme.onPrimary
+                : AppColors.secondaryText(brightness),
+          ),
+        ),
       ),
     );
   }
